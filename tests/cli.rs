@@ -344,3 +344,53 @@ fn test_is_rar_only_for_now() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("RAR archives only"));
 }
+
+#[test]
+fn exclude_leaves_things_out_and_delete_keeps_them() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let dir = tmp.path().join("backup");
+    for sub in ["Downloads/Show", "app/data", "Settings", "empty"] {
+        fs::create_dir_all(dir.join(sub)).unwrap();
+    }
+    fs::write(dir.join("app/config.yaml"), "cfg").unwrap();
+    fs::write(dir.join("app/data/state.bin"), "state").unwrap();
+    fs::write(dir.join("Settings/site.txt"), "settings").unwrap();
+    fs::write(dir.join("Downloads/Show/e01.mkv"), "video").unwrap();
+    fs::write(dir.join("Settings/stray.MKV"), "video").unwrap();
+
+    let output = run_in(
+        tmp.path(),
+        &[
+            "--pack",
+            "--level",
+            "5",
+            "--exclude",
+            "downloads",
+            "--exclude=*.mkv",
+            "--delete",
+            "backup",
+        ],
+    );
+    assert!(output.status.success(), "{}", stdout(&output));
+
+    // --delete removed what was packed, and only that.
+    assert_eq!(tree(&dir), ["Downloads/Show/e01.mkv", "Settings/stray.MKV"]);
+    assert!(!dir.join("empty").exists());
+
+    let output = run_in(tmp.path(), &["--list", "backup.rar"]);
+    let out = stdout(&output);
+    assert!(
+        !out.contains("Downloads") && !out.to_lowercase().contains(".mkv"),
+        "{out}"
+    );
+
+    // Unpack next to the leftovers: the packed files come back.
+    fs::rename(&dir, tmp.path().join("leftovers")).unwrap();
+    let output = run_in(tmp.path(), &["--keep", "backup.rar"]);
+    assert!(output.status.success(), "{}", stdout(&output));
+    assert_eq!(
+        tree(&dir),
+        ["Settings/site.txt", "app/config.yaml", "app/data/state.bin",]
+    );
+    assert!(dir.join("empty").is_dir());
+}

@@ -76,6 +76,9 @@ pub struct PackOptions {
     pub recovery_percent: Option<u64>,
     pub comment: Option<String>,
     pub format: Format,
+    /// Leave out files and folders whose *name* matches one of these, at any
+    /// depth. `*` and `?` are wildcards; case doesn't matter.
+    pub exclude: Vec<String>,
 }
 
 impl Default for PackOptions {
@@ -89,6 +92,7 @@ impl Default for PackOptions {
             recovery_percent: None,
             comment: None,
             format: Format::Rar5,
+            exclude: Vec::new(),
         }
     }
 }
@@ -123,7 +127,7 @@ pub fn pack(
         input.file_stem().unwrap_or(name).to_os_string()
     };
     let dir = input.parent().unwrap_or(Path::new("."));
-    let total = size_of(input).map_err(|e| e.to_string())?;
+    let total = size_of(input, &opts.exclude).map_err(|e| e.to_string())?;
     let split = total > part_bytes.saturating_sub(header_room(part_bytes));
     if split && opts.format == Format::Rar4 && total > RAR4_SPLIT_LIMIT {
         return Err("RAR 4 parts are built in memory; use RAR 5 for anything over 1 GB.".into());
@@ -156,9 +160,7 @@ pub fn pack(
         let size = usize::try_from(part_bytes).map_err(|_| "the part size is too big.")?;
         builder = builder.volume_size(Some(size));
     }
-    builder
-        .add_path(input, name.to_string_lossy().as_bytes())
-        .map_err(|e| e.to_string())?;
+    add(&mut builder, input, &name.to_string_lossy(), &opts.exclude)?;
 
     let report = |event: WriteProgressEvent<'_>| {
         if let WriteProgressEvent::Advanced {
@@ -178,26 +180,126 @@ pub fn pack(
     written.map_err(|e| e.to_string())
 }
 
-/// Total size of a file, or of everything in a folder (links not followed).
-pub fn size_of(path: &Path) -> io::Result<u64> {
+/// Queues `path` as `name`, leaving out whatever `exclude` matches. A folder
+/// with nothing to leave out goes in whole (rars keeps its times and modes).
+fn add(builder: &mut Builder, path: &Path, name: &str, exclude: &[String]) -> Result<(), String> {
+    let is_dir = fs::symlink_metadata(path)
+        .map_err(|e| e.to_string())?
+        .is_dir();
+    if !is_dir || !contains_excluded(path, exclude).map_err(|e| e.to_string())? {
+        return builder
+            .add_path(path, name.as_bytes())
+            .map_err(|e| e.to_string());
+    }
+    builder
+        .add_directory(name.as_bytes().to_vec(), None, None)
+        .map_err(|e| e.to_string())?;
+    for child in children(path).map_err(|e| e.to_string())? {
+        let Some(child_name) = child.file_name() else {
+            continue;
+        };
+        let child_name = child_name.to_string_lossy();
+        if !is_excluded(&child_name, exclude) {
+            add(builder, &child, &format!("{name}/{child_name}"), exclude)?;
+        }
+    }
+    Ok(())
+}
+
+/// A folder's entries, sorted, so the same folder packs the same way twice.
+fn children(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut paths = fs::read_dir(dir)?
+        .map(|e| e.map(|e| e.path()))
+        .collect::<io::Result<Vec<_>>>()?;
+    paths.sort();
+    Ok(paths)
+}
+
+/// Whether anything inside `dir`, at any depth, is to be left out.
+fn contains_excluded(dir: &Path, exclude: &[String]) -> io::Result<bool> {
+    if exclude.is_empty() {
+        return Ok(false);
+    }
+    for child in children(dir)? {
+        let name = child.file_name().unwrap_or_default().to_string_lossy();
+        if is_excluded(&name, exclude)
+            || (fs::symlink_metadata(&child)?.is_dir() && contains_excluded(&child, exclude)?)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub fn is_excluded(name: &str, exclude: &[String]) -> bool {
+    exclude.iter().any(|pattern| wildcard_match(pattern, name))
+}
+
+/// `*` = any run of characters, `?` = one character; case-insensitive.
+fn wildcard_match(pattern: &str, name: &str) -> bool {
+    let p: Vec<char> = pattern.to_lowercase().chars().collect();
+    let n: Vec<char> = name.to_lowercase().chars().collect();
+    // Classic greedy match with backtracking to the last `*`.
+    let (mut pi, mut ni) = (0, 0);
+    let mut star: Option<(usize, usize)> = None;
+    while ni < n.len() {
+        match p.get(pi) {
+            Some('*') => {
+                star = Some((pi, ni));
+                pi += 1;
+            }
+            Some(&c) if c == '?' || c == n[ni] => {
+                pi += 1;
+                ni += 1;
+            }
+            _ => match star {
+                Some((sp, sn)) => {
+                    pi = sp + 1;
+                    ni = sn + 1;
+                    star = Some((sp, sn + 1));
+                }
+                None => return false,
+            },
+        }
+    }
+    p[pi..].iter().all(|&c| c == '*')
+}
+
+/// Total size of a file, or of everything in a folder that isn't excluded
+/// (links not followed).
+pub fn size_of(path: &Path, exclude: &[String]) -> io::Result<u64> {
     let meta = fs::symlink_metadata(path)?;
     if !meta.is_dir() {
         return Ok(meta.len());
     }
     let mut total = 0;
-    for entry in fs::read_dir(path)? {
-        total += size_of(&entry?.path())?;
+    for child in children(path)? {
+        let name = child.file_name().unwrap_or_default().to_string_lossy();
+        if !is_excluded(&name, exclude) {
+            total += size_of(&child, exclude)?;
+        }
     }
     Ok(total)
 }
 
-/// Removes what was packed: a file, or a folder and everything in it.
-pub fn remove_input(path: &Path) -> io::Result<()> {
-    if fs::symlink_metadata(path)?.is_dir() {
-        fs::remove_dir_all(path)
-    } else {
-        fs::remove_file(path)
+/// Removes what was packed: a file, or a folder and everything in it,
+/// *except* what was excluded. Folders that still hold excluded things stay.
+pub fn remove_input(path: &Path, exclude: &[String]) -> io::Result<()> {
+    if !fs::symlink_metadata(path)?.is_dir() {
+        return fs::remove_file(path);
     }
+    if exclude.is_empty() {
+        return fs::remove_dir_all(path);
+    }
+    for child in children(path)? {
+        let name = child.file_name().unwrap_or_default().to_string_lossy();
+        if !is_excluded(&name, exclude) {
+            remove_input(&child, exclude)?;
+        }
+    }
+    // Only goes if it's empty now; otherwise it holds excluded things.
+    let _ = fs::remove_dir(path);
+    Ok(())
 }
 
 fn label(path: &Path) -> String {
@@ -205,4 +307,33 @@ fn label(path: &Path) -> String {
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wildcards() {
+        for (pattern, name) in [
+            ("downloads", "downloads"),
+            ("downloads", "Downloads"),
+            ("*.mkv", "Movie (2024).MKV"),
+            ("*", "anything"),
+            ("ep??.srt", "ep01.srt"),
+            ("*cache*", "__pycache__"),
+            ("a*b*c", "a-x-b-y-c"),
+        ] {
+            assert!(wildcard_match(pattern, name), "{pattern} vs {name}");
+        }
+        for (pattern, name) in [
+            ("downloads", "downloads2"),
+            ("*.mkv", "movie.mkv.part"),
+            ("ep??.srt", "ep1.srt"),
+            ("a*b*c", "a-x-b-y"),
+            ("", "x"),
+        ] {
+            assert!(!wildcard_match(pattern, name), "{pattern} vs {name}");
+        }
+    }
 }

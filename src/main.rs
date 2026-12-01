@@ -117,8 +117,11 @@ Packing:  unpacker --pack [OPTIONS] FILE_OR_FOLDER...
   --hide-names    With a password: also hide the file names
   --recovery N    Add an N% recovery record, so --repair can fix damage
   --comment TEXT  Archive comment
+  --exclude NAME  Leave out files/folders with this name, at any depth;
+                  * and ? are wildcards (--exclude downloads --exclude \"*.mkv\")
   --format F      rar5 (default), rar7 (WinRAR 7+ only) or rar4 (old)
-  --delete        Delete what was packed once its archive is complete";
+  --delete        Delete what was packed once its archive is complete
+                  (excluded files stay)";
 
 /// Parses the arguments. Anything that looks like an option but isn't one
 /// is an error: silently treating a typo like `--delet` as a file name
@@ -201,6 +204,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> std::result::Result<C
                 let f = value("rar4, rar5 or rar7")?;
                 opts.format = pack::Format::parse(&f)
                     .ok_or(format!("--format must be rar4, rar5 or rar7, not {f}"))?;
+                pack_only.get_or_insert(name.into());
+            }
+            "--exclude" => {
+                opts.exclude.push(value("a name or pattern")?);
                 pack_only.get_or_insert(name.into());
             }
             "--solid" => {
@@ -356,7 +363,7 @@ fn pack_all(mut args: PackArgs) -> ExitCode {
     let args = &args;
     let mut failures = 0;
     for input in &args.inputs {
-        let total = pack::size_of(input).unwrap_or(0);
+        let total = pack::size_of(input, &args.opts.exclude).unwrap_or(0);
         let bar = ProgressBar::new(total);
         if let Ok(style) = ProgressStyle::with_template(
             "{msg} [{bar:30}] {bytes}/{total_bytes} {bytes_per_sec} {eta}",
@@ -371,7 +378,7 @@ fn pack_all(mut args: PackArgs) -> ExitCode {
                 let names: Vec<String> = parts.iter().map(|p| file_label(p)).collect();
                 println!("✓ Packed {} → {}", file_label(input), names.join(", "));
                 if args.delete {
-                    match pack::remove_input(input) {
+                    match pack::remove_input(input, &args.opts.exclude) {
                         Ok(()) => println!("🗑 Deleted {}.", file_label(input)),
                         Err(e) => {
                             eprintln!("✗ Couldn't delete {}: {e}", file_label(input));
@@ -981,6 +988,9 @@ mod tests {
             "hi",
             "--format",
             "rar7",
+            "--exclude",
+            "downloads",
+            "--exclude=*.mkv",
             "a.mkv",
         ])) else {
             panic!("expected Pack");
@@ -999,6 +1009,7 @@ mod tests {
                 recovery_percent: Some(5),
                 comment: Some("hi".into()),
                 format: pack::Format::Rar7,
+                exclude: vec!["downloads".into(), "*.mkv".into()],
             }
         );
 
@@ -1019,6 +1030,7 @@ mod tests {
             &["--pack", "--hide-names", "a"],
             &["--size", "10", "a.rar"],
             &["--level", "3", "a.rar"],
+            &["--exclude", "x", "a.rar"],
             &["--pack", "--list", "a"],
             &["--list", "--test", "a.rar"],
             &["--test", "--delete", "a.rar"],

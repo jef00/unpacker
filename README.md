@@ -179,7 +179,8 @@ the input, split into `name.part01.rar`, `name.part02.rar`, … of 3995 MiB
 | `--recovery N` | N% recovery record, for `--repair` |
 | `--comment TEXT` | archive comment |
 | `--format F` | `rar5` (default), `rar7` (WinRAR 7+), `rar4` (old; ≤ 1 GB when split) |
-| `--delete` | delete what was packed once its archive is complete |
+| `--exclude NAME` | leave out files/folders with this name, at any depth; `*` and `?` wildcards, case-insensitive; repeatable (our own addition: rars has no exclude) |
+| `--delete` | delete what was packed once its archive is complete; excluded files stay |
 
 It never overwrites an existing archive. `--repair` writes each repaired
 part to a temporary file and only then replaces the damaged one.
