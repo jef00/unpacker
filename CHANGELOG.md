@@ -3,6 +3,17 @@
 The release workflow publishes the section matching the pushed tag as the
 release notes, so keep one `## [x.y.z]` heading per version.
 
+## [Unreleased]
+
+### Changed
+
+- **RAR is now unpacked in pure Rust** (`rars`) instead of RarLab's UnRAR
+  (C++). Tested on RAR5 and RAR4 sets, `.partN.rar` and `.rar`/`.r00`
+  names, passwords and hidden file names. No C++ compiler needed to build.
+- File sizes are labelled `MiB`, matching the progress bar.
+- "Deleted the archive files." no longer starts with a 🗑 icon, which
+  Windows Terminal drew over the first letter.
+
 ## [0.1.2] - 2026-11-18
 
 ### Added

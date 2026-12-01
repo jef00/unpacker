@@ -287,7 +287,7 @@ fn delete_permanently(parts: &[&Path], what: &str) {
         }
     }
     if failed == 0 {
-        println!("🗑 Deleted {what}.");
+        println!("Deleted {what}.");
     }
 }
 
@@ -458,7 +458,7 @@ impl<'a> ConsoleProgress<'a> {
 impl Progress for ConsoleProgress<'_> {
     fn entry_started(&mut self, name: &str, size: u64) {
         self.tally.written.insert(name.to_string());
-        self.say(format!("  {name} ({:.1} MB)", size as f64 / 1_048_576.0));
+        self.say(format!("  {name} ({:.1} MiB)", size as f64 / 1_048_576.0));
     }
 
     fn bytes_written(&mut self, bytes: u64) {
