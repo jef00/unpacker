@@ -100,13 +100,14 @@ detect.rs        magic bytes → Format
 multi_reader.rs  many files → one Read + Seek        (splits)
 safety.rs        untrusted entry name → safe relative path
 origin.rs        Mark of the Web / quarantine tag, copied to unpacked files
+pack.rs          --pack: files/folders → RAR parts (rars writer)
 backend/
   mod.rs         Extractor trait, open(), password contract
   output.rs      plan_entry → TempPath → commit      (the only writer)
   zip.rs         `zip` crate, via MultiReader
   zip_spanned.rs spanned .z01 sets → rewritten single-disk view (ZIP64-aware)
   sevenz.rs      `sevenz-rust2`, via MultiReader
-  rar.rs         `rars` (pure Rust), parses every volume, via MultiReader for splits
+  rar.rs         `rars` (pure Rust): extract, test, repair from recovery record
   tar.rs         `tar` + gzip/bzip2/xz/zstd decoders, via MultiReader
 ```
 
@@ -132,7 +133,7 @@ tests run the actual binary, including typing passwords on stdin.
 ## Build
 
 ```sh
-cargo build --release   # → target/release/unpacker(.exe), ~2 MB
+cargo build --release   # → target/release/unpacker(.exe), ~6 MB
 ```
 
 - Needs Rust 1.93+ and nothing else: all formats, RAR included, are pure
@@ -151,6 +152,39 @@ cargo build --release   # → target/release/unpacker(.exe), ~2 MB
 CI uploads each binary as a plain file, no zip: `unpacker-windows-x64.exe`,
 `unpacker-macos-arm64` and `unpacker-linux-x64`. (On macOS and Linux, run
 `chmod +x` on it after downloading.)
+
+## Packing, listing, testing, repairing
+
+Besides unpacking, `unpacker` does everything `rars` can:
+
+```sh
+unpacker --pack [OPTIONS] <file or folder>...   # make RAR archives
+unpacker --list   <any part>...                 # what's inside
+unpacker --test   <any part>...                 # check every file (RAR only)
+unpacker --repair <any part>...                 # fix damage from the recovery record
+```
+
+Packing defaults to what Telegram uploads need: store-only RAR 5 next to
+the input, split into `name.part01.rar`, `name.part02.rar`, … of 3995 MiB
+(just under Telegram's 4000 MiB); smaller than one part gives one
+`name.rar`. A file's archive drops its extension, like WinRAR. Options:
+
+| Option | |
+|---|---|
+| `--size MB` | part size in MiB |
+| `--level N` | compression 0–5 (0 = none, the default) |
+| `--solid` | compress files together (needs a level) |
+| `--password[=PW]` | encrypt; asks twice unless given |
+| `--hide-names` | with a password: hide the file names too |
+| `--recovery N` | N% recovery record, for `--repair` |
+| `--comment TEXT` | archive comment |
+| `--format F` | `rar5` (default), `rar7` (WinRAR 7+), `rar4` (old; ≤ 1 GB when split) |
+| `--delete` | delete what was packed once its archive is complete |
+
+It never overwrites an existing archive. `--repair` writes each repaired
+part to a temporary file and only then replaces the damaged one.
+`--password=PW` also works for unpacking, `--list`, `--test` and `--repair`.
+Drag-and-drop packing works through a shortcut to `unpacker.exe --pack`.
 
 ## Licences
 

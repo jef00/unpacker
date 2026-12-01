@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use rars::{
     Archive, ArchiveMemberMeta, ArchiveReadOptions, ErrorKind, ExtractedEntryMeta,
-    extract_volumes_with_links, filename, read_session::ReadSession,
+    extract_volumes_with_links, filename, read_session::ReadSession, test_volumes_with_options,
 };
 
 use super::output::{EntryInfo, Plan, TempPath, plan_entry};
@@ -108,6 +108,15 @@ impl RarExtractor {
 }
 
 impl Extractor for RarExtractor {
+    fn test(&mut self) -> Result<()> {
+        if self.password.is_none() && self.needs_password()? {
+            return Err(Error::PasswordRequired);
+        }
+        let options = ArchiveReadOptions::with_optional_password(self.password.as_deref());
+        test_volumes_with_options(&self.volumes, options)
+            .map_err(|e| convert(e, self.password.is_some(), self.next_part.as_deref()))
+    }
+
     fn list(&mut self) -> Result<Vec<Entry>> {
         Ok(self
             .members()
@@ -327,4 +336,88 @@ fn convert(e: rars::Error, password_given: bool, next_part: Option<&str>) -> Err
             _ => Error::Corrupt(text),
         },
     }
+}
+
+/// What `--repair` did to one part.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PartRepair {
+    /// Damage found and fixed from the recovery record; the part was replaced.
+    Repaired,
+    /// The recovery record checked out: nothing was damaged.
+    Intact,
+    /// This part has no recovery record, so it was left as it is.
+    NoRecord,
+}
+
+fn has_recovery_record(archive: &Archive) -> bool {
+    match archive {
+        Archive::Rar50Plus(a) => a.main.has_recovery_record(),
+        Archive::Rar15To40(a) => a.main.has_recovery_record(),
+        _ => false,
+    }
+}
+
+/// Repairs every part of a RAR set from its recovery record, in place.
+///
+/// Each part is repaired into `<part>.unpacker-tmp` and only renamed over
+/// the original once that worked, so a failed repair changes nothing.
+/// Parts without a recovery record fail with a message saying so.
+pub fn repair_set(set: &VolumeSet, password: Option<&str>) -> Result<Vec<(PathBuf, PartRepair)>> {
+    if set.scheme == Scheme::Split {
+        return Err(Error::Unsupported(
+            "repairing a .rar.001 byte split; join the parts first".into(),
+        ));
+    }
+    let given = password.is_some();
+    let next_part = set.next_part_name();
+    let mut done = Vec::new();
+    for part in &set.parts {
+        let options = ArchiveReadOptions::with_optional_password(password.map(str::as_bytes));
+        let temp = TempPath::for_target(part);
+        let report = match ReadSession::new(options).read_path(part) {
+            Ok(archive) if !has_recovery_record(&archive) => {
+                done.push((part.clone(), PartRepair::NoRecord));
+                continue;
+            }
+            Ok(archive) => {
+                let report = archive.repair_recovery_to_path_with_options(temp.path(), options);
+                drop(archive); // close it: Windows can't replace an open file
+                report
+            }
+            // Headers too damaged to read: RAR 5 can still repair straight
+            // from the raw file, if its recovery record survived.
+            Err(read_error) => File::open(part)
+                .map_err(rars::Error::from)
+                .and_then(|file| {
+                    rars::rar50::repair_inline_recovery_to_path_with_options(
+                        file,
+                        temp.path(),
+                        options,
+                    )
+                })
+                .map_err(|_| read_error),
+        }
+        .map_err(|e| match convert(e, given, next_part.as_deref()) {
+            Error::Corrupt(why) => Error::Corrupt(format!("{}: {why}", file_name(part))),
+            other => other,
+        })?;
+
+        if report.changed {
+            temp.commit(&Options::default())?;
+            done.push((part.clone(), PartRepair::Repaired));
+        } else {
+            done.push((part.clone(), PartRepair::Intact));
+        }
+    }
+    if done.iter().all(|(_, r)| *r == PartRepair::NoRecord) {
+        return Err(Error::NoRecoveryRecord);
+    }
+    Ok(done)
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }

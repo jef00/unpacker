@@ -28,6 +28,11 @@ pub enum Error {
     #[error("The archive is damaged: {0}")]
     Corrupt(String),
 
+    #[error(
+        "This archive has no recovery record, so it can't be repaired. (When packing, --recovery adds one.)"
+    )]
+    NoRecoveryRecord,
+
     #[error("Not supported yet: {0}")]
     Unsupported(String),
 

@@ -26,13 +26,10 @@ sevenz-rust2 = { version = "0.25", default-features = false, features = [
     "ppmd",
     "zstd",
 ] }
-# RAR in pure Rust: no C++ compiler, no UnRAR source. Decompression only
-# (`write` and `recovery` off); `parallel` decodes independent files on all cores.
-rars = { version = "0.13", default-features = false, features = [
-    "encryption",
-    "cjk-names",
-    "parallel",
-] }
+# RAR in pure Rust: no C++ compiler, no UnRAR source. All features on:
+# reading and writing, encryption, recovery records (--repair, --recovery),
+# old CJK file names, and decoding on all cores.
+rars = "0.13"
 # Progress bar; hides itself when output isn't a terminal.
 indicatif = "0.18.6"
 # Tar and the compressions around it (.tar.gz, .tar.bz2, .tar.xz, .tar.zst).

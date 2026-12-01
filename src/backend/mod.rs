@@ -12,6 +12,8 @@ mod tar;
 mod zip;
 mod zip_spanned;
 
+pub use rar::{PartRepair, repair_set};
+
 use std::path::{Component, Path, PathBuf};
 
 use crate::detect::{self, Format};
@@ -137,6 +139,14 @@ pub trait Progress: Send {
 
 pub trait Extractor {
     fn list(&mut self) -> Result<Vec<Entry>>;
+
+    /// Checks every file (CRC/hash) without writing anything.
+    /// Only RAR can do this so far.
+    fn test(&mut self) -> Result<()> {
+        Err(Error::Unsupported(
+            "testing without unpacking works for RAR archives only".into(),
+        ))
+    }
 
     /// Whether any entry is encrypted, so the UI can ask for a password
     /// *before* anything is written.
