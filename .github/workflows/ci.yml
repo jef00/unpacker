@@ -24,7 +24,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # All three images ship a C++ compiler (MSVC / clang / g++) for UnRAR.
         include:
           - { os: windows-latest, artifact: unpacker-windows-x64.exe, file: unpacker.exe }
           - { os: macos-latest, artifact: unpacker-macos-arm64, file: unpacker }
@@ -58,9 +57,9 @@ jobs:
   # distros and NAS boxes included, unlike a binary built on the Ubuntu
   # runner, which needs a glibc at least as new as that runner's.
   #
-  # Built in Alpine, whose musl-based g++ links UnRAR's C++ (libstdc++)
-  # statically. GitHub's JavaScript actions can't run *inside* an Alpine
-  # container, so the container is started by hand.
+  # Built in Alpine (musl): pure Rust, so it links fully statically.
+  # GitHub's JavaScript actions can't run *inside* an Alpine container, so
+  # the container is started by hand.
   linux-static:
     name: linux-static
     runs-on: ubuntu-latest
@@ -69,7 +68,7 @@ jobs:
       - name: Test and build in Alpine (musl)
         run: |
           docker run --rm -v "$PWD":/src -w /src rust:1-alpine sh -euc '
-            apk add --no-cache g++ musl-dev
+            apk add --no-cache musl-dev
             cargo test --release --locked
             cargo build --release --locked
           '

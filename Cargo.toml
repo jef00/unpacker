@@ -26,7 +26,13 @@ sevenz-rust2 = { version = "0.25", default-features = false, features = [
     "ppmd",
     "zstd",
 ] }
-unrar = "0.5"
+# RAR in pure Rust: no C++ compiler, no UnRAR source. Decompression only
+# (`write` and `recovery` off); `parallel` decodes independent files on all cores.
+rars = { version = "0.13", default-features = false, features = [
+    "encryption",
+    "cjk-names",
+    "parallel",
+] }
 # Progress bar; hides itself when output isn't a terminal.
 indicatif = "0.18.6"
 # Tar and the compressions around it (.tar.gz, .tar.bz2, .tar.xz, .tar.zst).
@@ -66,12 +72,3 @@ panic = "deny"
 lto = true
 codegen-units = 1
 strip = true
-
-# unrar 0.5.8 (latest; also unfixed on master) over-reads a buffer in its
-# volume-change callback. See vendor/unrar/PATCHED.md. Drop this once fixed
-# upstream.
-[patch.crates-io]
-unrar = { path = "vendor/unrar" }
-# unrar_sys 0.5.8 bundles UnRAR 7.01 (2024). Our copy carries UnRAR 7.23.
-# See vendor/unrar_sys/UPGRADED.md.
-unrar_sys = { path = "vendor/unrar_sys" }

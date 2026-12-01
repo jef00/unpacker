@@ -106,7 +106,7 @@ backend/
   zip.rs         `zip` crate, via MultiReader
   zip_spanned.rs spanned .z01 sets → rewritten single-disk view (ZIP64-aware)
   sevenz.rs      `sevenz-rust2`, via MultiReader
-  rar.rs         `unrar` (UnRAR C++), opens volumes by name
+  rar.rs         `rars` (pure Rust), parses every volume, via MultiReader for splits
   tar.rs         `tar` + gzip/bzip2/xz/zstd decoders, via MultiReader
 ```
 
@@ -135,8 +135,8 @@ tests run the actual binary, including typing passwords on stdin.
 cargo build --release   # → target/release/unpacker(.exe), ~2 MB
 ```
 
-- Needs Rust 1.93+ and a **C++ compiler** (UnRAR is C++): MSVC Build Tools
-  on Windows, Xcode Command Line Tools on macOS, `g++` on Linux.
+- Needs Rust 1.93+ and nothing else: all formats, RAR included, are pure
+  Rust (`rars`), so no C++ compiler.
 - The Windows build links the C/C++ runtime statically
   (`.cargo/config.toml`), so the `.exe` runs on a clean Windows install.
 - The Linux release binary is fully static (musl), so it runs on any 64-bit
@@ -145,31 +145,17 @@ cargo build --release   # → target/release/unpacker(.exe), ~2 MB
 
   ```sh
   docker run --rm -v "$PWD":/src -w /src rust:1-alpine \
-    sh -c 'apk add --no-cache g++ musl-dev && cargo build --release'
+    sh -c 'apk add --no-cache musl-dev && cargo build --release'
   ```
 
 CI uploads each binary as a plain file, no zip: `unpacker-windows-x64.exe`,
 `unpacker-macos-arm64` and `unpacker-linux-x64`. (On macOS and Linux, run
 `chmod +x` on it after downloading.)
 
-### Vendored dependencies
-
-`vendor/unrar` is `unrar` 0.5.8 with two small changes: a fix for a buffer
-over-read in its volume-change callback (undefined behaviour on every
-multi-volume RAR), and byte counting for the progress bar. Details:
-`vendor/unrar/PATCHED.md`.
-
-`vendor/unrar_sys` is `unrar_sys` 0.5.8 with the bundled UnRAR C++ source
-upgraded from 7.01 to 7.23. What changed and how to upgrade again:
-`vendor/unrar_sys/UPGRADED.md`.
-
-`build.rs` links `advapi32` on Windows, which `unrar_sys` 0.5.8 forgets
-(it relied on Rust's std, which no longer links it). See the comment there.
-
 ## Licences
 
-Own code: MIT. RAR support uses RarLab's UnRAR source, which may be used to
-*extract* RAR archives but not to create them, which this program never does.
+Own code: MIT. RAR support comes from `rars` (Apache-2.0), an independent
+Rust implementation; no RarLab UnRAR source is included.
 
 ## Ideas / not done yet
 

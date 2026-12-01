@@ -94,7 +94,7 @@ const TAR_GZ: &[&str] = &["tar/show.tar.gz"];
 
 #[test]
 fn every_unpacked_file_carries_the_archive_tag() {
-    // One per writer: UnRAR writes its own files, the others go through ours.
+    // One per writer: RAR has its own (flush-to-commit), the others share `write_entry`.
     for archives in [RAR_VOLS, SEVENZ_SPLIT, TAR_GZ] {
         let tmp = copy_fixtures(archives);
         for a in archives {

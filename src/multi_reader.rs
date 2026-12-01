@@ -2,7 +2,7 @@
 //!
 //! Used for `.001/.002/…` splits and spanned ZIPs, where the parts are just a
 //! big file cut into pieces. (RAR volumes are *not* like that — each one has
-//! its own headers — so the RAR backend lets libunrar walk them itself.)
+//! its own headers — so the RAR backend parses each volume separately.)
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};

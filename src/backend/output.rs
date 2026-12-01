@@ -9,15 +9,12 @@
 //! 4. A file from a downloaded archive gets the archive's "from the internet"
 //!    tag before it's renamed into place, so it never appears untagged.
 //!
-//! Streaming backends (ZIP, 7z) call [`write_entry`]. Backends whose library
-//! writes files itself (RAR) use [`plan_entry`] + [`TempPath`] directly.
+//! Streaming backends (ZIP, 7z, tar) call [`write_entry`]. RAR, whose library
+//! pushes data into a writer instead, uses [`plan_entry`] + [`TempPath`] directly.
 
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::thread;
-use std::time::Duration;
 
 use super::{Options, Overwrite, Progress};
 use crate::error::{Error, Result};
@@ -141,46 +138,6 @@ pub(crate) fn read_error(e: io::Error) -> Error {
         }
         _ => Error::Corrupt(e.to_string()),
     }
-}
-
-/// How often [`while_counting`] passes the count on as progress.
-const WATCH_INTERVAL: Duration = Duration::from_millis(200);
-
-/// Runs `work`, which adds the bytes it writes to `written` (libunrar does,
-/// through its data callback), and meanwhile reports that count as
-/// progress. For libraries that write files themselves and would otherwise
-/// leave the progress bar stuck until a 10 GB file is done.
-///
-/// Not the output file's size: on Windows UnRAR sets a large file to its
-/// full size before writing, so the size says 100% from the start.
-///
-/// Returns `work`'s result and how many bytes were reported, so the caller
-/// can report the rest once the file is complete.
-pub(crate) fn while_counting<T>(
-    written: &AtomicU64,
-    progress: &mut dyn Progress,
-    work: impl FnOnce() -> T,
-) -> (T, u64) {
-    let done = AtomicBool::new(false);
-    thread::scope(|scope| {
-        let watcher = scope.spawn(|| {
-            let mut reported = 0;
-            while !done.load(Ordering::Acquire) {
-                thread::park_timeout(WATCH_INTERVAL);
-                let now = written.load(Ordering::Relaxed);
-                if now > reported {
-                    progress.bytes_written(now - reported);
-                    reported = now;
-                }
-            }
-            reported
-        });
-        let result = work();
-        done.store(true, Ordering::Release);
-        watcher.thread().unpark();
-        // The watcher can't panic (no unwrap, no indexing); 0 is a safe fallback.
-        (result, watcher.join().unwrap_or(0))
-    })
 }
 
 /// A `<target>.unpacker-tmp` path that is deleted on drop unless
@@ -486,22 +443,6 @@ mod tests {
             plan_entry(dir.path(), &file("A/B/a.mkv"), &opts, &mut p).unwrap(),
             Plan::File(dir.path().join("a.mkv"))
         );
-    }
-
-    #[test]
-    fn counting_reports_progress_while_working() {
-        let written = AtomicU64::new(0);
-        let mut p = Recorder::default();
-        let (result, reported) = while_counting(&written, &mut p, || {
-            for _ in 0..3 {
-                written.fetch_add(1000, Ordering::Relaxed);
-                thread::sleep(WATCH_INTERVAL * 2);
-            }
-            "done"
-        });
-        assert_eq!(result, "done");
-        assert!(reported > 0 && reported <= 3000, "{reported}");
-        assert_eq!(p.bytes, reported);
     }
 
     #[test]

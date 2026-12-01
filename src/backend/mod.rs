@@ -1,9 +1,9 @@
 //! Format backends behind one trait.
 //!
 //! The trait takes a whole [`VolumeSet`] rather than a `Read + Seek`,
-//! because the hardest backend (RAR via libunrar) wants file paths and
-//! walks the volumes itself. ZIP and 7z wrap the set in a `MultiReader`
-//! internally. Callers never see the difference.
+//! because RAR parses each volume on its own (every one has its own
+//! headers). ZIP, 7z and tar wrap the set in a `MultiReader` internally.
+//! Callers never see the difference.
 
 mod output;
 mod rar;
@@ -11,8 +11,6 @@ mod sevenz;
 mod tar;
 mod zip;
 mod zip_spanned;
-
-pub use rar::unrar_lock;
 
 use std::path::{Component, Path, PathBuf};
 
@@ -124,7 +122,7 @@ pub fn layout(entries: &[Entry]) -> Layout {
 /// Progress callbacks, so backends stay independent of the UI.
 ///
 /// `Send` because the RAR backend reports bytes from a watcher thread while
-/// libunrar writes a file (calls never overlap).
+/// `rars` decodes (calls never overlap: they share one lock).
 pub trait Progress: Send {
     fn entry_started(&mut self, name: &str, size: u64);
     fn bytes_written(&mut self, bytes: u64);
