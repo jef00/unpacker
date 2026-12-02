@@ -19,7 +19,7 @@ zip = { version = "9", default-features = false, features = [
     "xz",
     "zstd",
 ] }
-sevenz-rust2 = { version = "0.25", default-features = false, features = [
+sevenz-rust2 = { version = "0.27", default-features = false, features = [
     "aes256",
     "bzip2",
     "deflate",
@@ -37,16 +37,17 @@ rars = { version = "0.13", default-features = false, features = [
 indicatif = "0.18.6"
 # Tar and the compressions around it (.tar.gz, .tar.bz2, .tar.xz, .tar.zst).
 # All but `tar` are already used by zip / sevenz-rust2; same versions and
-# backends, so nothing extra gets compiled.
+# backends, so nothing extra gets compiled. Exception: zip 9 still pins
+# lzma-rust2 0.25, so until zip moves to 0.26 that one is built twice.
 tar = { version = "0.4", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 bzip2 = "0.6"
-lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz"] }
+lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz"] }
 zstd = { version = "0.14", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 # GetConsoleProcessList: pause at exit only for drag-and-drop launches.
-windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
+windows-sys = { version = "0.101", features = ["Win32_System_Console"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Copy the archive's quarantine tag onto unpacked files (src/origin.rs).
@@ -56,7 +57,7 @@ xattr = "1"
 tempfile = "3"
 # Full zip crate (incl. writer + compressors) to build test archives.
 zip = "9"
-sevenz-rust2 = "0.25" # default features include the compressor
+sevenz-rust2 = "0.27" # default features include the compressor
 
 [lints.rust]
 # `deny`, not `forbid`: the one Windows console call in main.rs needs an
