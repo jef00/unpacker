@@ -5,6 +5,8 @@ release notes, so keep one `## [x.y.z]` heading per version.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-02
+
 ### Changed
 
 - **RAR is now unpacked in pure Rust** (`rars`) instead of RarLab's UnRAR
