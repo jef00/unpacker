@@ -5,6 +5,13 @@ release notes, so keep one `## [x.y.z]` heading per version.
 
 ## [Unreleased]
 
+## [Unreleased]
+
+### Fixed
+
+- The 🗑 icon is back before "Deleted the archive files.", now drawn at
+  full width so it no longer covers the first letter.
+
 ## [0.1.3] - 2026-12-02
 
 ### Changed

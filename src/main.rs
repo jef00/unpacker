@@ -287,7 +287,9 @@ fn delete_permanently(parts: &[&Path], what: &str) {
         }
     }
     if failed == 0 {
-        println!("Deleted {what}.");
+        // U+FE0F asks for the wide emoji form, so terminals give the icon two
+        // cells and it no longer covers the "D" (Windows Terminal did).
+        println!("\u{1F5D1}\u{FE0F} Deleted {what}.");
     }
 }
 
