@@ -5,6 +5,8 @@ release notes, so keep one `## [x.y.z]` heading per version.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-08
+
 ### Changed
 
 - Updated the libraries: `sevenz-rust2` 0.27 (fixes crafted 7z archives that
