@@ -11,6 +11,8 @@ release notes, so keep one `## [x.y.z]` heading per version.
   could make reading the header hang), `lzma-rust2` 0.26 (stricter LZMA2
   checks), `windows-sys` 0.101, `zip` 9.9 and `zstd` 1.6.0, plus smaller
   updates.
+- `rars` 0.13.3: RAR files packed in RAR5's "RAR 4 compatible" mode now
+  unpack correctly, and RAR5 sets unpack faster on multi-core PCs.
 
 ### Fixed
 
