@@ -5,6 +5,16 @@ release notes, so keep one `## [x.y.z]` heading per version.
 
 ## [Unreleased]
 
+### Changed
+
+- `zip` 9.10.1. It now uses the same `lzma-rust2` as the rest, so that
+  library is compiled once instead of twice.
+
+### Fixed
+
+- Password-protected ZIPs are always checked for tampering, also when a
+  file is read exactly to its end (fixed in `zip`).
+
 ## [0.1.4] - 2026-12-08
 
 ### Changed
