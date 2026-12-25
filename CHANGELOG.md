@@ -7,6 +7,18 @@ release notes, so keep one `## [x.y.z]` heading per version.
 
 ### Changed
 
+- `zip` 9.10.1. It now uses the same `lzma-rust2` as the rest, so that
+  library is compiled once instead of twice.
+
+### Fixed
+
+- Password-protected ZIPs are always checked for tampering, also when a
+  file is read exactly to its end (fixed in `zip`).
+
+## [0.1.4] - 2026-12-08
+
+### Changed
+
 - Updated the libraries: `sevenz-rust2` 0.27 (fixes crafted 7z archives that
   could make reading the header hang), `lzma-rust2` 0.26 (stricter LZMA2
   checks), `windows-sys` 0.101, `zip` 9.9 and `zstd` 1.6.0, plus smaller
