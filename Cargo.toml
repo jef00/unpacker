@@ -1,6 +1,6 @@
 [package]
 name = "unpacker"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 rust-version = "1.93"
 description = "Drop archive parts on it, get your files out. RAR, 7z, ZIP, tar and all volume styles."
@@ -19,7 +19,7 @@ zip = { version = "9", default-features = false, features = [
     "xz",
     "zstd",
 ] }
-sevenz-rust2 = { version = "0.27", default-features = false, features = [
+sevenz-rust2 = { version = "0.29", default-features = false, features = [
     "aes256",
     "bzip2",
     "deflate",
@@ -56,7 +56,7 @@ xattr = "1"
 tempfile = "3"
 # Full zip crate (incl. writer + compressors) to build test archives.
 zip = "9"
-sevenz-rust2 = "0.27" # default features include the compressor
+sevenz-rust2 = "0.29" # default features include the compressor
 
 [lints.rust]
 # `deny`, not `forbid`: the one Windows console call in main.rs needs an
