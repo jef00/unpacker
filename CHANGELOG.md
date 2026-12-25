@@ -5,15 +5,23 @@ release notes, so keep one `## [x.y.z]` heading per version.
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-25
+
 ### Changed
 
-- `zip` 9.10.1. It now uses the same `lzma-rust2` as the rest, so that
-  library is compiled once instead of twice.
+- Updated the libraries: `rars` 0.13.6, `sevenz-rust2` 0.29, `zip` 9.10.1,
+  `zstd` 0.14.6 and `tar` 0.4.47, plus smaller updates.
+- `zip` now uses the same `lzma-rust2` as the rest, so that library is
+  compiled once instead of twice.
 
 ### Fixed
 
 - Password-protected ZIPs are always checked for tampering, also when a
   file is read exactly to its end (fixed in `zip`).
+- 7z archives with hidden file names: a wrong password is recognised as
+  one in more cases (fixed in `sevenz-rust2`).
+- RAR: several fixes in `rars` for damaged archives, wrong passwords and
+  links that point outside the output folder.
 
 ## [0.1.4] - 2026-12-08
 
